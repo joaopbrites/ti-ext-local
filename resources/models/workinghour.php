@@ -70,6 +70,13 @@ return [
                     'condition' => 'value[flexible]',
                 ],
             ],
+            'apply_to_all' => [
+                'label' => 'lang:igniter.local::default.label_apply_to_all_schedules',
+                'type' => 'checkbox',
+                'options' => [],
+                'default' => 0,
+                'comment' => 'lang:igniter.local::default.help_apply_to_all_schedules',
+            ],
         ],
     ],
 ];

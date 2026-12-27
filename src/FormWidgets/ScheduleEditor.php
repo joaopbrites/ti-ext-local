@@ -88,7 +88,7 @@ class ScheduleEditor extends BaseFormWidget
         return $this->makePartial('recordeditor/form', [
             'formRecordId' => $scheduleCode,
             'formTitle' => $formTitle,
-            'formWidget' => $this->makeScheduleFormWidget($scheduleItem),
+            'formWidget' => $this->makeScheduleFormWidget($scheduleItem, $scheduleCode),
         ]);
     }
 
@@ -100,19 +100,31 @@ class ScheduleEditor extends BaseFormWidget
 
         $scheduleItem = $this->getSchedule($scheduleCode);
 
-        $form = $this->makeScheduleFormWidget($scheduleItem);
+        $form = $this->makeScheduleFormWidget($scheduleItem, $scheduleCode);
 
-        $saveData = $this->validateFormWidget($form, $form->getSaveData());
+        $formData = $form->getSaveData();
+        $applyToAll = (bool)array_pull($formData, 'apply_to_all', false);
+        $saveData = $this->validateFormWidget($form, $formData);
 
-        DB::transaction(function() use ($scheduleCode, $saveData): void {
-            $this->model->updateSchedule($scheduleCode, $saveData);
+        $scheduleTypes = $applyToAll ? $this->availableSchedules : [$scheduleCode];
+
+        DB::transaction(function() use ($scheduleTypes, $saveData): void {
+            $this->model->updateSchedules($scheduleTypes, $saveData);
+
+            $this->model->reloadRelations('working_hours');
 
             // Check overlaps
-            $this->model->newWorkingSchedule($scheduleCode);
+            foreach ($scheduleTypes as $scheduleType) {
+                $this->model->newWorkingSchedule($scheduleType);
+            }
         });
 
-        $formName = sprintf('%s %s', $scheduleCode, lang('igniter.local::default.text_schedule'));
-        flash()->success(sprintf(lang('igniter::admin.alert_success'), ucfirst($formName).' '.'updated'))->now();
+        if ($applyToAll) {
+            flash()->success(lang('igniter.local::default.alert_schedule_applied_to_all'))->now();
+        } else {
+            $formName = sprintf('%s %s', $scheduleCode, lang('igniter.local::default.text_schedule'));
+            flash()->success(sprintf(lang('igniter::admin.alert_success'), ucfirst($formName).' '.'updated'))->now();
+        }
 
         $this->model->reloadRelations();
         $this->schedulesCache = null;
@@ -153,9 +165,14 @@ class ScheduleEditor extends BaseFormWidget
         return $this->schedulesCache = $schedules;
     }
 
-    protected function makeScheduleFormWidget($scheduleItem)
+    protected function makeScheduleFormWidget($scheduleItem, string $scheduleCode)
     {
         $widgetConfig = is_string($this->form) ? $this->loadConfig($this->form, ['form'], 'form') : $this->form;
+
+        if (isset($widgetConfig['fields']['apply_to_all'])) {
+            $widgetConfig['fields']['apply_to_all']['label'] = $this->getApplyToAllLabel($scheduleCode);
+        }
+
         $widgetConfig['model'] = new WorkingHour;
         $widgetConfig['data'] = $scheduleItem;
         $widgetConfig['alias'] = $this->alias.'FormScheduleEditor';
@@ -168,5 +185,19 @@ class ScheduleEditor extends BaseFormWidget
         $widget->previewMode = $this->previewMode;
 
         return $widget;
+    }
+
+    protected function getApplyToAllLabel(string $scheduleCode): string
+    {
+        $otherTypes = array_diff($this->availableSchedules, [$scheduleCode]);
+        $otherNames = array_map(
+            fn(string $type): string => lang('igniter.local::default.text_'.$type),
+            $otherTypes,
+        );
+
+        return sprintf(
+            lang('igniter.local::default.label_apply_to_all_schedules'),
+            implode(' '.lang('igniter.local::default.text_and').' ', $otherNames),
+        );
     }
 }

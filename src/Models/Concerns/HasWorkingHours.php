@@ -115,6 +115,19 @@ trait HasWorkingHours
     }
 
     /**
+     * Create or update the working hours for each of the given schedule types
+     * using the same schedule data.
+     *
+     * @param list<string> $types
+     */
+    public function updateSchedules(array $types, array $scheduleData): void
+    {
+        foreach ($types as $type) {
+            $this->updateSchedule($type, $scheduleData);
+        }
+    }
+
+    /**
      * Create a new or update existing location working hours
      */
     public function addOpeningHours(null|string|array $type, ?array $data = []): bool
