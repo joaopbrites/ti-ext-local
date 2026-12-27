@@ -155,6 +155,37 @@ it('adds opening hours for a specific type', function(): void {
         ->and($location->working_hours()->whereIsEnabled()->where('type', 'opening')->count())->toBe(1);
 });
 
+it('updates multiple schedule types with the same schedule data', function(): void {
+    $location = Location::factory()->create();
+    $data = ['type' => 'daily', 'days' => [1, 2], 'open' => '09:00', 'close' => '17:00', 'status' => 1];
+
+    $location->updateSchedules(['opening', 'delivery', 'collection'], $data);
+
+    foreach (['opening', 'delivery', 'collection'] as $type) {
+        expect($location->working_hours()->where('type', $type)->whereIsEnabled()->count())->toBe(2)
+            ->and($location->workingHourType($type))->toBe('daily');
+    }
+});
+
+it('leaves working types outside the given list untouched', function(): void {
+    $location = Location::factory()->create();
+    $location->updateSchedule('opening', ['type' => 'daily', 'days' => [1], 'open' => '08:00', 'close' => '12:00']);
+
+    $location->updateSchedules(['delivery'], ['type' => 'daily', 'days' => [2], 'open' => '10:00', 'close' => '18:00']);
+
+    $openingHours = $location->working_hours()->where('type', 'opening')->whereIsEnabled()->get();
+    expect($openingHours)->toHaveCount(1)
+        ->and($openingHours->first()->weekday)->toBe(1)
+        ->and($openingHours->first()->getOpen())->toBe('08:00');
+
+    $deliveryHours = $location->working_hours()->where('type', 'delivery')->whereIsEnabled()->get();
+    expect($deliveryHours)->toHaveCount(1)
+        ->and($deliveryHours->first()->weekday)->toBe(2)
+        ->and($deliveryHours->first()->getOpen())->toBe('10:00')
+        ->and($location->workingHourType('opening'))->toBe('daily')
+        ->and($location->workingHourType('delivery'))->toBe('daily');
+});
+
 it('does not add opening hours if schedule data is not an array', function(): void {
     $location = Location::factory()->create();
     $data = ['opening' => 'invalid data'];
